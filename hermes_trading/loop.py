@@ -323,7 +323,21 @@ def _run_reflection(trades: list[dict], stats: dict):
     best_pct    = (best.get("pnl_pct") or 0) * 100
     worst_pct   = (worst.get("pnl_pct") or 0) * 100
 
-    # Conviction tier breakdown
+    # R:R for recent trades
+    recent_wins   = [t for t in recent if (t.get("pnl_pct") or 0) > 0]
+    recent_losses = [t for t in recent if (t.get("pnl_pct") or 0) <= 0]
+    avg_win_pct   = (sum(t["pnl_pct"] for t in recent_wins)   / len(recent_wins)   * 100) if recent_wins   else 0
+    avg_loss_pct  = (sum(t["pnl_pct"] for t in recent_losses) / len(recent_losses) * 100) if recent_losses else 0
+    rr_recent     = abs(avg_win_pct / avg_loss_pct) if avg_loss_pct else 0
+
+    # SL method breakdown for recent trades
+    sl_methods = {}
+    for t in recent:
+        sl = t.get("sl_method") or t.get("close_reason", "?")
+        sl_methods[sl] = sl_methods.get(sl, 0) + 1
+    sl_str = "  ".join(f"{m}:{c}" for m, c in sorted(sl_methods.items(), key=lambda x: -x[1]))
+
+    # Conviction tier breakdown (all-time scored trades)
     tier_map = {"low": [], "medium": [], "high": [], "very_high": []}
     for t in trades:
         score = t.get("conviction_score")
@@ -341,9 +355,14 @@ def _run_reflection(trades: list[dict], stats: dict):
     def _tier_summary(tlist: list) -> str:
         if not tlist:
             return "—"
-        wr  = 100 * sum(1 for t in tlist if (t.get("pnl_pct") or 0) > 0) / len(tlist)
+        ws  = [t for t in tlist if (t.get("pnl_pct") or 0) > 0]
+        ls  = [t for t in tlist if (t.get("pnl_pct") or 0) <= 0]
+        wr  = 100 * len(ws) / len(tlist)
         pnl = sum((t.get("pnl_usdt") or 0) for t in tlist)
-        return f"{len(tlist)}t  WR {wr:.0f}%  ${pnl:+.2f}"
+        aw  = sum(t["pnl_pct"] for t in ws)   / len(ws)   * 100 if ws else 0
+        al  = sum(t["pnl_pct"] for t in ls)   / len(ls)   * 100 if ls else 0
+        rr  = abs(aw / al) if al else 0
+        return f"{len(tlist)}t  WR {wr:.0f}%  R:R {rr:.2f}  ${pnl:+.2f}"
 
     conviction_str = (
         f"Low:    {_tier_summary(tier_map['low'])}\n"
@@ -356,9 +375,11 @@ def _run_reflection(trades: list[dict], stats: dict):
         f"🔄 <b>Reflection #{n // 5}</b> — last {len(recent)} trades\n\n"
         f"W/L: {wins_recent}W / {losses_recent}L   "
         f"PnL: {'+' if pnl_recent >= 0 else ''}${pnl_recent:.4f}\n"
+        f"Avg win: {avg_win_pct:+.2f}%  Avg loss: {avg_loss_pct:+.2f}%  R:R: {rr_recent:.2f}\n"
         f"Best:  {best.get('asset','?')} {best_pct:+.2f}%\n"
         f"Worst: {worst.get('asset','?')} {worst_pct:+.2f}%\n"
-        f"Reasons: {reasons_str}\n"
+        f"Exit reasons: {reasons_str}\n"
+        f"SL methods:   {sl_str}\n"
         f"Regimes: {regimes_str}\n\n"
         f"<b>Conviction tiers (all-time):</b>\n{conviction_str}\n\n"
         f"<b>All-time</b>: {stats['total_trades']} trades  "
