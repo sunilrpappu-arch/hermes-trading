@@ -67,10 +67,10 @@ position_size_r: 0.05  # safety fallback only — conviction_sizing overrides at
 # Score: HTF signals (0-2) + liquidity grab (1) + 2+ patterns (1) + RSI extremity <25/>75 (1)
 # Hermes tunes the dollar values via self_improve; we set the structure
 conviction_sizing:
-  low:       25    # score 0-1 — weak setup
-  medium:    75    # score 2   — best historical R:R tier (2.62), reward it
-  high:      50    # score 3   — poor R:R in live data, hold until v27 scoring builds history
-  very_high: 50    # score 4+  — hist data polluted by pre-v27 scoring inflation; reset to neutral
+  low:       25    # score 0-1 — weak setup, minimal capital
+  medium:    50    # score 2   — base case
+  high:      75    # score 3   — good confluence
+  very_high: 100   # score 4+  — liq-grab + active HTF + RSI extreme
 
 # Trailing SL — activates once price reaches 1R profit
 # Phase 1: move SL to breakeven at 1R
