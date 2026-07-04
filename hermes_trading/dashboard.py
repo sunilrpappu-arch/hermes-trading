@@ -655,7 +655,10 @@ _HTML = r"""<!DOCTYPE html>
   <div class="card">
     <p class="text-slate-400 text-xs mb-1">TOTAL CAPITAL</p>
     <p id="stat-capital" class="text-2xl font-bold text-white">$0</p>
-    <p id="stat-capital-deployed" class="text-slate-500 text-xs mt-1">$0 deployed</p>
+    <div class="mt-1 space-y-0.5 text-xs font-mono">
+      <div class="flex justify-between"><span class="text-slate-500">Deployed</span><span id="stat-capital-deployed" class="text-orange-400">$0</span></div>
+      <div class="flex justify-between border-t border-slate-700 pt-0.5"><span class="text-slate-400">Free</span><span id="stat-capital-free" class="text-emerald-400 font-bold">$0</span></div>
+    </div>
   </div>
   <div class="card">
     <p class="text-slate-400 text-xs mb-1">GROSS PnL</p>
@@ -1892,13 +1895,16 @@ async function refresh() {
     // Active features chips
     renderActiveFeatures(data.active_features || {});
 
-    // Total capital + deployed
+    // Total capital → deployed (used) → free (real available pool)
     const totalCap = data.total_capital_usdt || data.drawdown?.total_capital || 1000;
     const deployed = Object.values(data.heartbeats || {})
       .filter(hb => hb.open_position)
       .reduce((s, hb) => s + parseFloat(hb.open_position.usdt_deployed || 0), 0);
+    const freeCap = Math.max(0, parseFloat(totalCap) - deployed);
     document.getElementById('stat-capital').textContent = '$' + parseFloat(totalCap).toLocaleString(undefined, {minimumFractionDigits:0, maximumFractionDigits:0});
-    document.getElementById('stat-capital-deployed').textContent = '$' + deployed.toFixed(2) + ' deployed';
+    document.getElementById('stat-capital-deployed').textContent = '$' + deployed.toFixed(2);
+    const _freeEl = document.getElementById('stat-capital-free');
+    if (_freeEl) _freeEl.textContent = '$' + freeCap.toFixed(2);
 
     // Stats
     const p = data.portfolio;
