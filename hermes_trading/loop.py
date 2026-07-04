@@ -229,8 +229,10 @@ async def fetch_with_retry(fn, *args, **kwargs):
             await asyncio.sleep(2 ** attempt)
 
 
+from hermes_trading.version import STRATEGY_VERSION
+
 DEFAULT_STRATEGY = {
-    "version": "18",
+    "version": STRATEGY_VERSION,
     # Bull regime: price above 50MA on 4H, ADX >= 20
     # Long bias — buy RSI dips. Short only on confirmed liquidity grabs.
     "bull": {
@@ -483,9 +485,13 @@ def load_strategy() -> dict:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         with open(STRATEGY_FILE, "w") as f:
             yaml.dump(DEFAULT_STRATEGY, f)
-        return DEFAULT_STRATEGY
+        return dict(DEFAULT_STRATEGY)
     with open(STRATEGY_FILE) as f:
-        return yaml.safe_load(f)
+        s = yaml.safe_load(f) or {}
+    # Pin the displayed version to the code constant (single source of truth) so
+    # trade records / Telegram / /api/state never show the drifting state value.
+    s["version"] = STRATEGY_VERSION
+    return s
 
 
 class TradingLoop:

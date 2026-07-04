@@ -115,15 +115,20 @@ def _read_notifications(limit: int = 50) -> list:
 
 
 def _read_strategy() -> dict:
+    from hermes_trading.version import STRATEGY_VERSION
     sf = STATE_DIR / "strategy.yaml"
-    if not sf.exists():
-        return {}
-    try:
-        import yaml
-        with open(sf) as f:
-            return yaml.safe_load(f) or {}
-    except Exception:
-        return {}
+    data: dict = {}
+    if sf.exists():
+        try:
+            import yaml
+            with open(sf) as f:
+                data = yaml.safe_load(f) or {}
+        except Exception:
+            data = {}
+    # The displayed version is the code constant (single source of truth), never
+    # the drifting per-instance runtime value that reflection auto-bumps.
+    data["version"] = STRATEGY_VERSION
+    return data
 
 
 def _trade_pnl_usdt(t: dict) -> float:
@@ -233,7 +238,7 @@ async def api_state():
         "generated_at":       datetime.now(timezone.utc).isoformat(),
         "total_capital_usdt": total_capital,
         "strategy":           strategy,
-        "strategy_version": strategy.get("version", "?"),
+        "strategy_version": strategy.get("version", "?"),  # constant, injected by _read_strategy
         "regime":          regime,
         "is_sideways":     is_sideways,
         "portfolio":     stats,
@@ -1889,7 +1894,7 @@ async function refresh() {
     document.getElementById('regime-badge').textContent = regimeLabel(regime, data.is_sideways);
     document.getElementById('regime-badge').className = 'badge ' + regimeClass(regime);
 
-    const ver = data.strategy?.version || data.strategy_version;
+    const ver = data.strategy_version || data.strategy?.version;
     document.getElementById('strategy-ver').textContent = ver ? 'v' + ver : '';
 
     // Active features chips

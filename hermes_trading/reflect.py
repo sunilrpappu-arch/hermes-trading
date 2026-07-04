@@ -48,16 +48,21 @@ def bump_version(current: str) -> str:
 
 
 def save_strategy(strategy: dict, variable_changed: str, reason: str, mode: str):
+    from hermes_trading.version import STRATEGY_VERSION
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
-    old_version = strategy.get("version", "01")
-    new_version = bump_version(old_version)
+    # The DESIGN version is a code constant (single source of truth). Reflection
+    # tunes params WITHIN that version, so it bumps a separate `revision` counter
+    # rather than the displayed version — that's what kept drifting per-instance.
+    old_rev = strategy.get("revision", "00")
+    new_rev = bump_version(old_rev)
 
-    # Archive current
-    archive_path = HISTORY_DIR / f"v{old_version}.yaml"
+    # Archive current under version + revision
+    archive_path = HISTORY_DIR / f"v{STRATEGY_VERSION}_r{old_rev}.yaml"
     shutil.copy(STRATEGY_FILE, archive_path)
 
-    # Write new
-    strategy["version"] = new_version
+    # Write new — version stays pinned to the constant, revision increments
+    strategy["version"] = STRATEGY_VERSION
+    strategy["revision"] = new_rev
     with open(STRATEGY_FILE, "w") as f:
         yaml.dump(strategy, f, default_flow_style=False)
 
@@ -65,8 +70,9 @@ def save_strategy(strategy: dict, variable_changed: str, reason: str, mode: str)
     hypothesis = {
         "timestamp": int(time.time()),
         "mode": mode,
-        "from_version": old_version,
-        "to_version": new_version,
+        "version": STRATEGY_VERSION,
+        "from_revision": old_rev,
+        "to_revision": new_rev,
         "variable_changed": variable_changed,
         "reason": reason,
         "strategy_snapshot": strategy,
@@ -74,7 +80,7 @@ def save_strategy(strategy: dict, variable_changed: str, reason: str, mode: str)
     with open(HYPOTHESES_FILE, "a") as f:
         f.write(json.dumps(hypothesis) + "\n")
 
-    print(f"Strategy v{old_version} → v{new_version} | changed: {variable_changed}")
+    print(f"Strategy v{STRATEGY_VERSION} r{old_rev} → r{new_rev} | changed: {variable_changed}")
     print(f"Reason: {reason}")
 
 
