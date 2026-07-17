@@ -21,8 +21,12 @@ from hermes_trading.indicators import (
     classify_pair_regime,
     range_position,
     swing_levels as compute_swing_levels,
+    atr as compute_atr,
 )
-from hermes_trading.adapters.candles import closes as get_closes, fetch as fetch_candles
+from hermes_trading.adapters.candles import closes as get_closes, highs as get_highs, lows as get_lows, fetch as fetch_candles
+
+# Round-trip commission rate (must match loop.py COMMISSION_PCT)
+_BT_COMMISSION = 0.001   # 0.1% per leg × 2 legs = 0.2% of notional
 
 
 # ---------------------------------------------------------------------------
@@ -66,7 +70,7 @@ async def run_backtest(
     # Warm-up: need 60 bars before we start simulating
     WARMUP = 60
     trades       = []
-    open_pos     = None   # {direction, entry_price, sl_price, tp_price, entry_i}
+    open_pos     = None   # {direction, entry_price, sl_price, tp_price, peak_price, entry_i}
     peak_equity  = 0.0
     equity       = 0.0
     max_dd       = 0.0
@@ -74,6 +78,12 @@ async def run_backtest(
     # Mirror live leverage so PnL magnitudes match (self_improve compares backtest vs live)
     lev_cfg   = strategy.get("leverage", {})
     _bt_lev   = float(lev_cfg.get("normal", 1.5))
+
+    # Trailing SL config (mirrors loop.py)
+    trail_cfg    = strategy.get("trailing_sl", {})
+    trail_mode   = trail_cfg.get("mode", "atr")
+    atr_mult     = float(trail_cfg.get("atr_mult", 1.5))
+    atr_period   = int(trail_cfg.get("atr_period", 14))
 
     bull_cfg  = strategy.get("bull",  {})
     bear_cfg  = strategy.get("bear",  {})
@@ -96,19 +106,55 @@ async def run_backtest(
             sl        = open_pos["sl_price"]
             tp        = open_pos["tp_price"]
             entry     = open_pos["entry_price"]
-            hit_sl    = (direction == "long"  and c_low  <= sl) or \
-                        (direction == "short" and c_high >= sl)
-            hit_tp    = (direction == "long"  and c_high >= tp) or \
-                        (direction == "short" and c_low  <= tp)
+
+            # ATR trailing SL (mirrors loop.py A2 logic)
+            orig_sl  = open_pos.get("orig_sl_price", sl)
+            sl_dist  = abs(entry - orig_sl)
+            one_r    = (entry + sl_dist) if direction == "long" else (entry - sl_dist)
+            be_long  = entry + entry * _BT_COMMISSION * 2
+            be_short = entry - entry * _BT_COMMISSION * 2
+
+            if sl_dist > 0:
+                _atr_val = None
+                if trail_mode == "atr" and i >= atr_period + 1:
+                    _w = candles_1h[max(0, i - atr_period * 2):i + 1]
+                    _atr_val = compute_atr(get_highs(_w), get_lows(_w), get_closes(_w), atr_period)
+
+                if direction == "long" and c_high >= one_r:
+                    peak = max(open_pos.get("peak_price", c_high), c_high)
+                    open_pos["peak_price"] = peak
+                    trail_sl = (peak - atr_mult * _atr_val) if _atr_val else sl
+                    new_sl   = max(trail_sl, be_long, sl)
+                    if new_sl > sl:
+                        open_pos["sl_price"] = new_sl
+                        open_pos.setdefault("orig_sl_price", sl)
+                        sl = new_sl
+
+                elif direction == "short" and c_low <= one_r:
+                    peak = min(open_pos.get("peak_price", c_low), c_low)
+                    open_pos["peak_price"] = peak
+                    trail_sl = (peak + atr_mult * _atr_val) if _atr_val else sl
+                    new_sl   = min(trail_sl, be_short, sl)
+                    if new_sl < sl:
+                        open_pos["sl_price"] = new_sl
+                        open_pos.setdefault("orig_sl_price", sl)
+                        sl = new_sl
+
+            hit_sl = (direction == "long"  and c_low  <= sl) or \
+                     (direction == "short" and c_high >= sl)
+            hit_tp = (direction == "long"  and c_high >= tp) or \
+                     (direction == "short" and c_low  <= tp)
 
             if hit_sl or hit_tp:
                 exit_price   = sl if hit_sl else tp
                 mult         = 1 if direction == "long" else -1
-                pnl_pct      = (exit_price - entry) / entry * mult * _bt_lev
+                gross_pct    = (exit_price - entry) / entry * mult * _bt_lev
+                # Subtract round-trip commission (0.2% of notional = 0.2% × leverage of deployed)
+                fee_pct      = _BT_COMMISSION * 2 * _bt_lev
+                pnl_pct      = gross_pct - fee_pct
                 close_reason = "stop_loss" if hit_sl else "take_profit"
-                sl_dist      = abs(entry - sl)
-                tp_dist      = abs(tp   - entry)
-                actual_rr    = abs(exit_price - entry) / sl_dist if sl_dist > 0 else 0
+                sl_dist_abs  = abs(entry - orig_sl)
+                actual_rr    = abs(exit_price - entry) / sl_dist_abs if sl_dist_abs > 0 else 0
 
                 trades.append({
                     "direction":    direction,

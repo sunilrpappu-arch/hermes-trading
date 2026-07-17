@@ -41,6 +41,7 @@ from hermes_trading.indicators import (
     swing_levels as compute_swing_levels,
     range_position,
     classify_pair_regime,
+    atr as compute_atr,
 )
 from hermes_trading.adapters.candles import closes as get_closes, highs as get_highs, lows as get_lows
 from hermes_trading.notify import send_trade_email, send_reflection_notification, send_entry_notification
@@ -601,52 +602,53 @@ class TradingLoop:
         return effective_capital * effective_r
 
     def _conviction_capital(self, strategy: dict, htf_reasons: list, lq_note: str | None,
-                            rsi: float, patterns: list, direction: str) -> tuple[float, int]:
-        """Score conviction 0-5, return (capital_usdt, score).
+                            rsi: float, patterns: list, direction: str,
+                            sl_pct: float = 0.018, leverage: float = 1.5) -> tuple[float, int]:
+        """Score conviction 0-5, return (deployed_usdt, score).
 
-        Scoring is intentionally strict — most trades should land at 2-3, not 4-5.
-        • HTF: only active signals (MACD crossover/divergence, BB squeeze, RSI divergence).
-          Passive regime signals ("4H uptrend", "above VWAP") don't count — they're
-          already implied by being in bull/bear regime.
-        • LQ grab: only a confirmed wick sweep scores; generic entry-type labels don't.
-        • RSI extremity: stricter thresholds (<20 / >80) so only genuine extremes score.
+        A3 — Risk-based sizing: deployed = risk_usd / (sl_pct × leverage), capped at $100.
+        Every loss ≈ constant 1R in dollars regardless of SL width — wide-stop volatile
+        setups automatically get less capital than tight-stop setups.
+
+        Scoring (intentionally strict — most trades land 2-3):
+        • HTF: active signals only (MACD crossover/divergence, BB squeeze).
+        • LQ grab: confirmed wick-sweep only (not generic entry-type label).
+        • RSI extremity: <20 / >80 only.
         """
         score = 0
 
-        # Only active HTF signals count (crossovers, divergences, BB squeeze breakouts)
         active_htf = [
             r for r in htf_reasons
             if any(kw in r for kw in ("MACD", "RSI divergence", "squeeze"))
         ]
         score += min(len(active_htf), 2)
 
-        # Only real wick-sweep liquidity grabs score, not entry-type labels
         if lq_note and "lq_grab" in lq_note:
             score += 1
 
         if len(patterns) >= 2:
             score += 1
 
-        # Genuine RSI extremes only (not just the entry RSI threshold)
         if direction == "long" and rsi < 20:
             score += 1
         elif direction == "short" and rsi > 80:
             score += 1
 
-        tiers = strategy.get("conviction_sizing", {})
-        if not tiers:
-            # No tiers configured — use a safe fixed amount, never raw capital_usdt
-            return 50.0, score
-
-        # Tier values are absolute dollar amounts — never fall back to capital_usdt
+        # Risk-based sizing: look up max $ risk for this conviction tier
+        risk_tiers = strategy.get("conviction_risk", {})
         if score >= 4:
-            return float(tiers.get("very_high", 100)), score
+            risk_usd = float(risk_tiers.get("very_high", 4.0))
         elif score >= 3:
-            return float(tiers.get("high", 75)), score
-        elif score >= 2:
-            return float(tiers.get("medium", 50)), score
+            risk_usd = float(risk_tiers.get("high", 3.0))
         else:
-            return float(tiers.get("low", 30)), score
+            risk_usd = float(risk_tiers.get("medium", 2.0))
+
+        # deployed = risk / (sl_pct × leverage); capped at $100 to avoid overexposure
+        effective_sl = max(sl_pct, 0.005)   # floor so we never divide by near-zero
+        deployed = risk_usd / (effective_sl * max(leverage, 1.0))
+        deployed = round(min(deployed, 100.0), 2)
+
+        return deployed, score
 
     # ------------------------------------------------------------------
     # HTF signal evaluation
@@ -932,27 +934,51 @@ class TradingLoop:
                 sl_lvl = self.open_position.get("sl_price")
                 tp_lvl = self.open_position.get("tp_price")
 
-                # ── Trailing SL ──────────────────────────────────────────
-                # Phase 1: move to breakeven once price reaches 1R profit
-                # Phase 2: trail at 50% of peak gain beyond breakeven
+                # ── Trailing SL (A2 — ATR-anchored, fee-adjusted breakeven) ─────
+                # Phase 1: move SL to fee-adjusted breakeven at 1R (scratches net ≥ $0)
+                # Phase 2: trail at 1.5×ATR(14) below/above peak (constant giveback ≈ noise)
+                # Fallback: percent-of-peak when mode != "atr" or ATR unavailable
                 trail_cfg     = strategy.get("trailing_sl", {})
                 trail_enabled = trail_cfg.get("enabled", True)
-                trail_pct     = float(trail_cfg.get("trail_pct", 0.70))
+                trail_mode    = trail_cfg.get("mode", "atr")
+                atr_mult      = float(trail_cfg.get("atr_mult", 1.5))
+                atr_period    = int(trail_cfg.get("atr_period", 14))
+                trail_pct     = float(trail_cfg.get("trail_pct", 0.70))  # fallback only
+                # Fee-adjusted breakeven: must clear round-trip commission before locking in
+                fee_floor     = entry_price * COMMISSION_PCT * 2 if "entry_price" in (self.open_position or {}) else 0.0
 
                 if trail_enabled and sl_lvl and tp_lvl:
                     entry_p  = float(self.open_position.get("entry_price", 0) or 0)
                     orig_sl  = float(self.open_position.get("orig_sl_price", sl_lvl) or sl_lvl)
                     sl_dist  = abs(entry_p - orig_sl)
                     one_r    = (entry_p + sl_dist) if pos_direction == "long" else (entry_p - sl_dist)
+                    # Fee-adjusted breakeven prices (scratches must net ≥ $0)
+                    be_long  = entry_p + entry_p * COMMISSION_PCT * 2
+                    be_short = entry_p - entry_p * COMMISSION_PCT * 2
+
+                    # ATR from 15m candles for trail distance
+                    _atr_val = None
+                    if trail_mode == "atr" and candles_15m_raw and len(candles_15m_raw) >= atr_period + 1:
+                        _atr_val = compute_atr(
+                            get_highs(candles_15m_raw),
+                            get_lows(candles_15m_raw),
+                            get_closes(candles_15m_raw),
+                            atr_period,
+                        )
 
                     if sl_dist > 0:
                         if pos_direction == "long" and current_price >= one_r:
-                            peak    = max(float(self.open_position.get("peak_price", current_price) or current_price), current_price)
+                            peak = max(float(self.open_position.get("peak_price", current_price) or current_price), current_price)
                             self.open_position["peak_price"] = peak
-                            trail_sl = peak - trail_pct * (peak - entry_p)
-                            new_sl   = max(trail_sl, entry_p, sl_lvl)
+                            if _atr_val:
+                                trail_sl = peak - atr_mult * _atr_val
+                                trail_label = f"atr@{atr_mult}×"
+                            else:
+                                trail_sl = peak - trail_pct * (peak - entry_p)
+                                trail_label = f"trail@{trail_pct:.0%}"
+                            new_sl = max(trail_sl, be_long, sl_lvl)
                             if new_sl > sl_lvl:
-                                moved = "breakeven" if abs(new_sl - entry_p) < entry_p * 0.0001 else f"trail@{trail_pct:.0%}"
+                                moved = "breakeven" if abs(new_sl - be_long) < entry_p * 0.0005 else trail_label
                                 print(f"  [TRAIL] {self.asset} SL {sl_lvl:.6g}→{new_sl:.6g} ({moved})", flush=True)
                                 self.open_position.setdefault("orig_sl_price", sl_lvl)
                                 self.open_position["sl_price"]  = new_sl
@@ -961,12 +987,17 @@ class TradingLoop:
                                 sl_lvl = new_sl
 
                         elif pos_direction == "short" and current_price <= one_r:
-                            peak    = min(float(self.open_position.get("peak_price", current_price) or current_price), current_price)
+                            peak = min(float(self.open_position.get("peak_price", current_price) or current_price), current_price)
                             self.open_position["peak_price"] = peak
-                            trail_sl = peak + trail_pct * (entry_p - peak)
-                            new_sl   = min(trail_sl, entry_p, sl_lvl)
+                            if _atr_val:
+                                trail_sl = peak + atr_mult * _atr_val
+                                trail_label = f"atr@{atr_mult}×"
+                            else:
+                                trail_sl = peak + trail_pct * (entry_p - peak)
+                                trail_label = f"trail@{trail_pct:.0%}"
+                            new_sl = min(trail_sl, be_short, sl_lvl)
                             if new_sl < sl_lvl:
-                                moved = "breakeven" if abs(new_sl - entry_p) < entry_p * 0.0001 else f"trail@{trail_pct:.0%}"
+                                moved = "breakeven" if abs(new_sl - be_short) < entry_p * 0.0005 else trail_label
                                 print(f"  [TRAIL] {self.asset} SL {sl_lvl:.6g}→{new_sl:.6g} ({moved})", flush=True)
                                 self.open_position.setdefault("orig_sl_price", sl_lvl)
                                 self.open_position["sl_price"]  = new_sl
@@ -1303,7 +1334,7 @@ class TradingLoop:
                         candles_1h   = candles_1h_raw,
                         rng_high     = rng_high,
                         rng_low      = rng_low,
-                        min_rr       = 1.5,      # block R:R < 1:1.5
+                        min_rr       = 1.8,      # A4: fee-net R:R gate (gross ~2.1 needed to clear fees)
                         max_sl_pct   = 0.025,    # hard cap: 2.5% → 5% worst-case at 2x lev
                         min_sl_pct   = 0.003,
                         sl_buffer_pct= 0.003,
@@ -1454,8 +1485,40 @@ class TradingLoop:
             if new_direction:
                 # Recalculate capital based on conviction score
                 _active_patterns = pat_bull_names if new_direction == "long" else pat_bear_names
+                _sl_pct_gate = (_dyn_levels["sl_pct"] / 100.0) if _dyn_levels else stop_loss_pct
                 usdt_to_deploy, _conv_score = self._conviction_capital(
-                    strategy, htf_reasons, lq_note, rsi_15m, _active_patterns, new_direction
+                    strategy, htf_reasons, lq_note, rsi_15m, _active_patterns, new_direction,
+                    sl_pct=_sl_pct_gate, leverage=entry_leverage,
+                )
+
+                # A1 — conviction gate: block score below min_conviction, shadow-log instead
+                _min_conv = int(strategy.get("entry_gates", {}).get("min_conviction", 2))
+                if _conv_score < _min_conv:
+                    print(
+                        f"  [CONV GATE] {self.asset} {new_direction.upper()} blocked — "
+                        f"score {_conv_score} < min {_min_conv} (shadow-logged)",
+                        flush=True,
+                    )
+                    if _dyn_levels and _dyn_levels.get("valid"):
+                        try:
+                            record_shadow_trade(
+                                asset       = self.asset,
+                                direction   = new_direction,
+                                entry_price = current_price,
+                                sl_price    = _dyn_levels["sl_price"],
+                                tp_price    = _dyn_levels["tp_price"],
+                                signal      = f"low_conviction_{_conv_score}",
+                            )
+                        except Exception:
+                            pass
+                    new_direction = None
+
+            if new_direction:
+                _active_patterns = pat_bull_names if new_direction == "long" else pat_bear_names
+                _sl_pct_for_sizing = (_dyn_levels["sl_pct"] / 100.0) if _dyn_levels else stop_loss_pct
+                usdt_to_deploy, _conv_score = self._conviction_capital(
+                    strategy, htf_reasons, lq_note, rsi_15m, _active_patterns, new_direction,
+                    sl_pct=_sl_pct_for_sizing, leverage=entry_leverage,
                 )
                 qty = usdt_to_deploy * entry_leverage / current_price if not is_live() else 0.0
 
@@ -1683,6 +1746,19 @@ class TradingLoop:
         # Register active code-level features at boot so trades are tagged correctly
         try:
             strategy = load_strategy()
+            # v28 startup echo — makes silent YAML/config drift impossible to miss
+            _trail_cfg  = strategy.get("trailing_sl", {})
+            _risk_cfg   = strategy.get("conviction_risk", {})
+            _eg_cfg     = strategy.get("entry_gates", {})
+            print(
+                f"[v28 config] version={strategy.get('version','?')} | "
+                f"min_conviction={_eg_cfg.get('min_conviction', 2)} | "
+                f"trail={_trail_cfg.get('mode','atr')} atr_mult={_trail_cfg.get('atr_mult',1.5)} | "
+                f"risk medium=${_risk_cfg.get('medium',2)} high=${_risk_cfg.get('high',3)} very_high=${_risk_cfg.get('very_high',4)} | "
+                f"min_rr=1.8 tp={strategy.get('take_profit_pct',4.5)}% | "
+                f"self_improve_apply={os.getenv('SELF_IMPROVE_APPLY','false')}",
+                flush=True,
+            )
             sb_cfg   = strategy.get("session_breakout", {})
             if sb_cfg.get("enabled", True):
                 register_feature("session_breakout", "code",

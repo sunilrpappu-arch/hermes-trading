@@ -59,25 +59,32 @@ leverage:
   extreme:      1.0
   max_leverage: 3.0
 
-take_profit_pct: 3.0
+take_profit_pct: 4.5   # A4: raised from 3.0 — ATR trail is real exit; TP must not cap big winners
 stop_loss_pct:   1.8
 position_size_r: 0.05  # safety fallback only — conviction_sizing overrides at entry
 
 # Dynamic capital allocation by conviction score (0-5 pts)
 # Score: HTF signals (0-2) + liquidity grab (1) + 2+ patterns (1) + RSI extremity <25/>75 (1)
 # Hermes tunes the dollar values via self_improve; we set the structure
-conviction_sizing:
-  low:       25    # score 0-1 — weak setup, minimal capital
-  medium:    50    # score 2   — base case
-  high:      75    # score 3   — good confluence
-  very_high: 100   # score 4+  — liq-grab + active HTF + RSI extreme
+entry_gates:
+  min_conviction: 2   # score 0-1 blocked → shadow-logged for self-improve data
+
+# Risk-based sizing (A3): deployed = risk_usd / (sl_pct × leverage), capped at $100
+# Every loss ≈ constant 1R in dollars regardless of SL width.
+conviction_risk:
+  medium:    2.0   # score 2 → max $2 risk per trade
+  high:      3.0   # score 3 → max $3 risk per trade
+  very_high: 4.0   # score 4+ → max $4 risk per trade
 
 # Trailing SL — activates once price reaches 1R profit
 # Phase 1: move SL to breakeven at 1R
 # Phase 2: trail at 50% of peak gain (locks in half the move)
 trailing_sl:
-  enabled:   true
-  trail_pct: 0.70   # trail at 70% of peak — gives winners more room to run to TP
+  enabled:    true
+  mode:       atr       # atr = 1.5×ATR(14) from peak | pct = percent-of-peak fallback
+  atr_mult:   1.5
+  atr_period: 14
+  trail_pct:  0.70      # fallback only when mode: pct or ATR unavailable
 
 session_breakout:
   enabled:              true
@@ -87,4 +94,4 @@ session_breakout:
   min_fg_score:         18
   max_fg_score:         85
 
-version: '27'
+version: '28'

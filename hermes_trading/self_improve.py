@@ -18,6 +18,7 @@ Improvement philosophy
 from __future__ import annotations
 import asyncio
 import json
+import os
 import time
 import yaml
 from pathlib import Path
@@ -141,9 +142,9 @@ async def improve(
     summary["hypotheses"][0]["verdict"] = verdict
 
     if verdict["approved"]:
-        # 5. Apply
-        new_strategy = _apply_change(strategy, param, proposed_val)
-        _write_strategy(new_strategy)
+        # A5: advisory-only mode until backtest parity with live exits is verified.
+        # Set SELF_IMPROVE_APPLY=true to re-enable auto-apply once backtest is trusted.
+        _apply_enabled = os.getenv("SELF_IMPROVE_APPLY", "false").lower() == "true"
         change_record = {
             "param":        param,
             "old_val":      current_val,
@@ -153,9 +154,21 @@ async def improve(
             "proposed_wr":  verdict["proposed_wr"],
             "wr_delta":     verdict["wr_delta"],
             "timestamp":    time.time(),
+            "applied":      _apply_enabled,
         }
-        summary["changes"].append(change_record)
-        _log_change(change_record, approved=True)
+        if _apply_enabled:
+            # 5. Apply
+            new_strategy = _apply_change(strategy, param, proposed_val)
+            _write_strategy(new_strategy)
+            summary["changes"].append(change_record)
+            _log_change(change_record, approved=True)
+        else:
+            print(
+                f"[self_improve] ADVISORY (not applied — SELF_IMPROVE_APPLY=false): "
+                f"{param} {current_val} → {proposed_val} (+{verdict['wr_delta']:.1f}pp WR)",
+                flush=True,
+            )
+            _log_change(change_record, approved=False)
 
         # Register in active features manifest so trades can be tagged
         feature_name = f"{param}:{proposed_val}"

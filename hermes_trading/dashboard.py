@@ -549,7 +549,7 @@ _HTML = r"""<!DOCTYPE html>
     <button onclick="document.getElementById('strategy-modal').classList.add('hidden')"
       class="absolute top-4 right-4 text-slate-500 hover:text-white text-xl leading-none">✕</button>
     <h2 class="text-white font-bold text-lg mb-1">⚡ Hermes Strategy · Quick Reference</h2>
-    <p class="text-slate-500 text-xs mb-4">v27 · Self-improving crypto futures bot (paper mode) · Railway SE Asia</p>
+    <p class="text-slate-500 text-xs mb-4">v28 · Self-improving crypto futures bot (paper mode) · Railway SE Asia</p>
     <div class="space-y-4 text-sm text-slate-300">
 
       <div class="rounded-lg bg-slate-800 p-4">
@@ -562,36 +562,36 @@ _HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Entry Gates</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Entry Gates (v28)</p>
         <div class="space-y-1">
-          <div>1. <span class="text-white">RSI threshold</span> — Bull long RSI &lt; 35 · Bear short RSI &gt; 60 · bypassed by liquidity grab</div>
-          <div>2. <span class="text-white">MTF gate</span> — ≥ 1 HTF signal (4H MACD, 4H MA, 1H RSI div, 1H MACD) · waived sideways &amp; liq-grabs</div>
-          <div>3. <span class="text-white">Pattern gate</span> — bearish pattern blocks longs · bypassed if RSI &lt; 25 or &gt; 75</div>
-          <div>4. <span class="text-white">Min R:R</span> — 1.5× required · trade blocked if TP &lt; 1.5× SL distance</div>
+          <div>1. <span class="text-white">Conviction gate</span> — score &lt; 2 blocked · shadow-logged for self-improve data (no capital deployed)</div>
+          <div>2. <span class="text-white">RSI threshold</span> — Bull long RSI &lt; 35 · Bear short RSI &gt; 60 · bypassed by liquidity grab</div>
+          <div>3. <span class="text-white">MTF gate</span> — ≥ 1 active HTF signal (MACD crossover, RSI divergence, BB squeeze) · waived sideways</div>
+          <div>4. <span class="text-white">Min R:R</span> — 1.8× fee-net · trade blocked if (TP − fees) / (SL + fees) &lt; 1.8</div>
           <div>5. <span class="text-white">Senti-meter</span> — ≤ 10 all entries halted · ≥ 93 no new longs</div>
           <div>6. <span class="text-white">Drawdown guards</span> — 10% per-pair · 8% portfolio · 3% daily loss · 30m post-SL cooldown</div>
         </div>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Capital · Conviction Sizing</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Sizing · Risk-Based (v28)</p>
         <div class="space-y-1">
-          <div><span class="text-white">Score 0-1 (low)</span> — $25 · weak setup, minimal confluence</div>
-          <div><span class="text-white">Score 2 (medium)</span> — $50 · base case, 1 HTF signal</div>
-          <div><span class="text-white">Score 3 (high)</span> — $75 · good confluence</div>
-          <div><span class="text-white">Score 4-5 (very high)</span> — $100 · liq-grab + MTF + RSI extreme</div>
-          <div class="text-slate-500 text-xs mt-1">Score = active HTF signals (MACD/divergence/BB squeeze, 0-2) + confirmed liq-grab wick sweep (+1) + 2+ patterns (+1) + RSI &lt;20/&gt;80 (+1) · Hermes auto-tunes tier values</div>
+          <div><span class="text-white">Formula</span> — deployed = risk_usd ÷ (sl_pct × leverage) · capped at $100</div>
+          <div><span class="text-white">Score 2 (medium)</span> — $2 max risk · wide SL → less capital, tight SL → more capital</div>
+          <div><span class="text-white">Score 3 (high)</span> — $3 max risk</div>
+          <div><span class="text-white">Score 4-5 (very high)</span> — $4 max risk · liq-grab + active HTF + RSI &lt;20/&gt;80</div>
+          <div class="text-slate-500 text-xs mt-1">Every loss ≈ constant 1R in dollars regardless of SL width · score 0-1 blocked entirely</div>
         </div>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">SL / TP / Trailing</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">SL / TP / Trailing (v28)</p>
         <div class="space-y-1">
-          <div><span class="text-white">SL</span> — structural swing high/low · capped at 2.5% max distance (5% worst-case at 2× lev)</div>
-          <div><span class="text-white">TP</span> — pattern measured move · Fibonacci extensions · 3% fixed fallback</div>
-          <div><span class="text-white">Min R:R</span> — 1.5× · trades below this are blocked at entry</div>
-          <div><span class="text-white">Trailing SL</span> — at 1R profit: SL moves to breakeven · then trails at 70% of peak gain</div>
-          <div><span class="text-white">Session breakout</span> — Asia/London/US open · BB expansion + volume ≥ 1.5× avg required</div>
+          <div><span class="text-white">SL</span> — structural swing high/low · capped at 2.5% max (5% worst-case at 2× lev)</div>
+          <div><span class="text-white">TP</span> — pattern measured move · Fibonacci extensions · 4.5% fixed fallback (was 3%)</div>
+          <div><span class="text-white">Min R:R</span> — 1.8× fee-net (was 1.5× gross)</div>
+          <div><span class="text-white">Trailing SL</span> — activates at 1R · breakeven floor = entry ± 2×fee (scratches net ≥ $0) · then 1.5×ATR(14) from peak</div>
+          <div><span class="text-white">ATR trail</span> — constant giveback ≈ market noise · small winners survive, big winners keep most of the move</div>
         </div>
       </div>
 
@@ -615,13 +615,13 @@ _HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Self-Improvement Cycle</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Self-Improvement Cycle (v28)</p>
         <div class="space-y-1">
-          <div><span class="text-white">Every 5 trades</span> — reflection: WR, R:R, regime &amp; conviction tier breakdown</div>
-          <div><span class="text-white">Self-improve</span> — RSI thresholds, MTF gate, SL/TP pct, conviction tier capital — all auto-tuned via backtest</div>
-          <div><span class="text-white">After 8h silence</span> — downtime: idle diagnosis, OOS backtest, R:R bleed, shadow trade &amp; capital shadow review</div>
-          <div><span class="text-white">Shadow trading</span> — blocked setups tracked 48h · if shadow WR &gt;&gt; live WR → filters loosened</div>
-          <div><span class="text-white">Capital shadow</span> — every trade logs dynamic vs fixed $50 · downtime reports edge gained/lost</div>
+          <div><span class="text-white">Every 5 trades</span> — reflection: WR, R:R, avg win/loss, SL method &amp; conviction tier breakdown</div>
+          <div><span class="text-white">Self-improve</span> — advisory-only (SELF_IMPROVE_APPLY=false) · backtest now includes fees + ATR trailing for parity</div>
+          <div><span class="text-white">After 8h silence</span> — downtime: idle diagnosis, OOS backtest, shadow trade &amp; capital shadow review</div>
+          <div><span class="text-white">Shadow trades</span> — score &lt;2 setups tracked 48h forward · validates conviction gate isn't blocking winners</div>
+          <div><span class="text-white">Green gate</span> — 60 clean v28 trades: net &gt; 0, profit factor ≥ 1.3, avg win / avg loss ≥ 1.6</div>
         </div>
       </div>
 
