@@ -34,6 +34,8 @@ DEFAULT_UNIVERSE = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "HYPE/USDT"]
 # ---------------------------------------------------------------------------
 
 def bootstrap_state():
+    from hermes_trading.version import STRATEGY_VERSION
+    print(f"[bootstrap] strategy v{STRATEGY_VERSION} active", flush=True)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     (STATE_DIR / "history").mkdir(parents=True, exist_ok=True)
 
