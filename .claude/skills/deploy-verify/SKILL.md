@@ -1,6 +1,6 @@
 ---
 name: deploy-verify
-description: Verify the latest Railway deploy of hermes-trading via GraphQL logs (dashboard URL is blocked locally). Use after every push, or when asked "did the deploy work / is vN live".
+description: Verify the latest Railway deploy via GraphQL logs. Use after every push, or when asked "did the deploy work / is vN live".
 model: haiku
 ---
 
