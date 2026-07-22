@@ -1,6 +1,7 @@
 ---
 name: trade-stats
 description: Compute win rate, PnL, profit factor, and the reflection green-gate from trades.jsonl. Use for any "how are the trades doing / win rate / PF / are we live-ready" question instead of ad-hoc jq or python one-liners.
+model: haiku
 ---
 
 ```bash
