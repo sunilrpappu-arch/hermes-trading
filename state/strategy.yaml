@@ -67,7 +67,7 @@ position_size_r: 0.05  # safety fallback only — conviction_sizing overrides at
 # Score: HTF signals (0-2) + liquidity grab (1) + 2+ patterns (1) + RSI extremity <25/>75 (1)
 # Hermes tunes the dollar values via self_improve; we set the structure
 entry_gates:
-  min_conviction: 2   # score 0-1 blocked → shadow-logged for self-improve data
+  min_conviction: 0   # conviction gate removed — data shows scoring is noise
 
 # Risk-based sizing (A3): deployed = risk_usd / (sl_pct × leverage), capped at $100
 # Every loss ≈ constant 1R in dollars regardless of SL width.
@@ -81,8 +81,8 @@ conviction_risk:
 # Phase 2: trail at 50% of peak gain (locks in half the move)
 trailing_sl:
   enabled:    true
-  mode:       atr       # atr = 1.5×ATR(14) from peak | pct = percent-of-peak fallback
-  atr_mult:   1.5
+  mode:       atr       # atr = 2.5×ATR(14) from peak | pct = percent-of-peak fallback
+  atr_mult:   2.5       # widened from 1.5 — gives winners more room before tightening
   atr_period: 14
   trail_pct:  0.70      # fallback only when mode: pct or ATR unavailable
 

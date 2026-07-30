@@ -966,8 +966,11 @@ class TradingLoop:
                             atr_period,
                         )
 
+                    # Trail activates at 1.5R (not 1R) — gives winners more room before tightening
+                    one_r_half = (entry_p + sl_dist * 1.5) if pos_direction == "long" else (entry_p - sl_dist * 1.5)
+
                     if sl_dist > 0:
-                        if pos_direction == "long" and current_price >= one_r:
+                        if pos_direction == "long" and current_price >= one_r_half:
                             peak = max(float(self.open_position.get("peak_price", current_price) or current_price), current_price)
                             self.open_position["peak_price"] = peak
                             if _atr_val:
@@ -986,7 +989,7 @@ class TradingLoop:
                                 self._save_position()
                                 sl_lvl = new_sl
 
-                        elif pos_direction == "short" and current_price <= one_r:
+                        elif pos_direction == "short" and current_price <= one_r_half:
                             peak = min(float(self.open_position.get("peak_price", current_price) or current_price), current_price)
                             self.open_position["peak_price"] = peak
                             if _atr_val:
