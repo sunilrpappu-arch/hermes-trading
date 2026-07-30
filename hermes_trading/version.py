@@ -8,4 +8,4 @@ modal, Telegram). Bump this ONE line when the strategy design changes; reflectio
 param-tuning increments a separate `revision` counter, not this.
 """
 
-STRATEGY_VERSION = "27"
+STRATEGY_VERSION = "29"

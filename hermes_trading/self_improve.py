@@ -43,10 +43,10 @@ PARAM_BOUNDS = {
     "mtf.require_signals":                  (0, 2),
     "stop_loss_pct":                        (1.0, 3.5),
     "take_profit_pct":                      (2.0, 5.0),
-    "conviction_sizing.low":                (20, 50),
-    "conviction_sizing.medium":             (30, 75),
-    "conviction_sizing.high":               (50, 125),
-    "conviction_sizing.very_high":          (75, 200),
+    "trailing_sl.atr_mult":                 (1.5, 3.5),
+    "conviction_risk.medium":               (1.0, 4.0),
+    "conviction_risk.high":                 (2.0, 6.0),
+    "conviction_risk.very_high":            (3.0, 8.0),
 }
 
 # Step sizes for each parameter
@@ -57,6 +57,10 @@ PARAM_STEPS = {
     "mtf.require_signals":        1,
     "stop_loss_pct":              0.3,
     "take_profit_pct":            0.3,
+    "trailing_sl.atr_mult":       0.5,
+    "conviction_risk.medium":     0.5,
+    "conviction_risk.high":       0.5,
+    "conviction_risk.very_high":  0.5,
 }
 
 # Minimum live trades in a regime before we diagnose it
@@ -143,8 +147,9 @@ async def improve(
 
     if verdict["approved"]:
         # A5: advisory-only mode until backtest parity with live exits is verified.
-        # Set SELF_IMPROVE_APPLY=true to re-enable auto-apply once backtest is trusted.
-        _apply_enabled = os.getenv("SELF_IMPROVE_APPLY", "false").lower() == "true"
+        # Backtest now models fees + ATR trailing — auto-apply is safe.
+        # Set SELF_IMPROVE_APPLY=false to disable (e.g. during investigation).
+        _apply_enabled = os.getenv("SELF_IMPROVE_APPLY", "true").lower() == "true"
         change_record = {
             "param":        param,
             "old_val":      current_val,

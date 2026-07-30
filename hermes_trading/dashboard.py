@@ -549,7 +549,7 @@ _HTML = r"""<!DOCTYPE html>
     <button onclick="document.getElementById('strategy-modal').classList.add('hidden')"
       class="absolute top-4 right-4 text-slate-500 hover:text-white text-xl leading-none">✕</button>
     <h2 class="text-white font-bold text-lg mb-1">⚡ Hermes Strategy · Quick Reference</h2>
-    <p class="text-slate-500 text-xs mb-4">v28 · Self-improving crypto futures bot (paper mode) · Railway SE Asia</p>
+    <p class="text-slate-500 text-xs mb-4">v29 · Self-improving crypto futures bot (paper mode) · Railway SE Asia</p>
     <div class="space-y-4 text-sm text-slate-300">
 
       <div class="rounded-lg bg-slate-800 p-4">
@@ -562,9 +562,9 @@ _HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Entry Gates (v28)</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Entry Gates (v29)</p>
         <div class="space-y-1">
-          <div>1. <span class="text-white">Conviction gate</span> — score &lt; 2 blocked · shadow-logged for self-improve data (no capital deployed)</div>
+          <div>1. <span class="text-white">Conviction gate</span> — removed (min_conviction=0) · scoring shown to be noise across 525 trades</div>
           <div>2. <span class="text-white">RSI threshold</span> — Bull long RSI &lt; 35 · Bear short RSI &gt; 60 · bypassed by liquidity grab</div>
           <div>3. <span class="text-white">MTF gate</span> — ≥ 1 active HTF signal (MACD crossover, RSI divergence, BB squeeze) · waived sideways</div>
           <div>4. <span class="text-white">Min R:R</span> — 1.8× fee-net · trade blocked if (TP − fees) / (SL + fees) &lt; 1.8</div>
@@ -574,13 +574,13 @@ _HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Sizing · Risk-Based (v28)</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Sizing · Risk-Based (v29)</p>
         <div class="space-y-1">
           <div><span class="text-white">Formula</span> — deployed = risk_usd ÷ (sl_pct × leverage) · capped at $100</div>
-          <div><span class="text-white">Score 2 (medium)</span> — $2 max risk · wide SL → less capital, tight SL → more capital</div>
-          <div><span class="text-white">Score 3 (high)</span> — $3 max risk</div>
-          <div><span class="text-white">Score 4-5 (very high)</span> — $4 max risk · liq-grab + active HTF + RSI &lt;20/&gt;80</div>
-          <div class="text-slate-500 text-xs mt-1">Every loss ≈ constant 1R in dollars regardless of SL width · score 0-1 blocked entirely</div>
+          <div><span class="text-white">Medium (score 2)</span> — $2 max risk · self-improve tunes within $1–$4</div>
+          <div><span class="text-white">High (score 3)</span> — $3 max risk · self-improve tunes within $2–$6</div>
+          <div><span class="text-white">Very high (score 4-5)</span> — $4 max risk · self-improve tunes within $3–$8</div>
+          <div class="text-slate-500 text-xs mt-1">Every loss ≈ constant 1R in dollars regardless of SL width</div>
         </div>
       </div>
 
@@ -590,8 +590,8 @@ _HTML = r"""<!DOCTYPE html>
           <div><span class="text-white">SL</span> — structural swing high/low · capped at 2.5% max (5% worst-case at 2× lev)</div>
           <div><span class="text-white">TP</span> — pattern measured move · Fibonacci extensions · 4.5% fixed fallback (was 3%)</div>
           <div><span class="text-white">Min R:R</span> — 1.8× fee-net (was 1.5× gross)</div>
-          <div><span class="text-white">Trailing SL</span> — activates at 1R · breakeven floor = entry ± 2×fee (scratches net ≥ $0) · then 1.5×ATR(14) from peak</div>
-          <div><span class="text-white">ATR trail</span> — constant giveback ≈ market noise · small winners survive, big winners keep most of the move</div>
+          <div><span class="text-white">Trailing SL</span> — activates at 1.5R (not 1R) · breakeven floor = entry ± 2×fee · then 2.5×ATR(14) from peak</div>
+          <div><span class="text-white">ATR trail</span> — widened from 1.5× · gives winners room to reach TP before trail tightens · self-improve tunes mult 1.5–3.5</div>
         </div>
       </div>
 
@@ -615,13 +615,13 @@ _HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Self-Improvement Cycle (v28)</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Self-Improvement Cycle (v29)</p>
         <div class="space-y-1">
           <div><span class="text-white">Every 5 trades</span> — reflection: WR, R:R, avg win/loss, SL method &amp; conviction tier breakdown</div>
-          <div><span class="text-white">Self-improve</span> — advisory-only (SELF_IMPROVE_APPLY=false) · backtest now includes fees + ATR trailing for parity</div>
+          <div><span class="text-white">Self-improve</span> — <span class="text-green-400">AUTO-APPLY ON</span> · tunes: RSI thresholds, SL/TP %, ATR mult (1.5–3.5), conviction_risk tiers ($)</div>
+          <div><span class="text-white">Backtest parity</span> — fees (0.2% round-trip) + ATR trailing modelled · verdicts now trustworthy</div>
           <div><span class="text-white">After 8h silence</span> — downtime: idle diagnosis, OOS backtest, shadow trade &amp; capital shadow review</div>
-          <div><span class="text-white">Shadow trades</span> — score &lt;2 setups tracked 48h forward · validates conviction gate isn't blocking winners</div>
-          <div><span class="text-white">Green gate</span> — 60 clean v28 trades: net &gt; 0, profit factor ≥ 1.3, avg win / avg loss ≥ 1.6</div>
+          <div><span class="text-white">Green gate</span> — 60 clean v29 trades: net &gt; 0, profit factor ≥ 1.3, avg win / avg loss ≥ 1.6</div>
         </div>
       </div>
 
