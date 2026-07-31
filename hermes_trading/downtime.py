@@ -141,22 +141,22 @@ async def run_downtime(
             elif trail_summary["trailed_pnl"] < trail_summary["normal_pnl"] - 1:
                 lines.append("  ⚠️ Trailing SL stopping out too early — consider loosening trail_pct")
 
-    # 7. Capital shadow comparison (dynamic vs fixed)
+    # 7. Capital shadow comparison (risk-based sizing vs flat $50)
     cap_summary = _capital_shadow_analysis(all_trades)
     if cap_summary:
-        lines.append("\n💰 <b>Dynamic vs Fixed capital</b>")
+        lines.append("\n💰 <b>Risk-based sizing vs Flat $50</b>")
         lines.append(
-            f"  Dynamic: ${cap_summary['dynamic_pnl']:+.2f} total  "
+            f"  Risk-based: ${cap_summary['dynamic_pnl']:+.2f} total  "
             f"avg ${cap_summary['avg_dynamic']:.0f}/trade"
         )
         lines.append(
-            f"  Fixed $50: ${cap_summary['fixed_pnl']:+.2f} total  "
+            f"  Flat $50:   ${cap_summary['fixed_pnl']:+.2f} total  "
             f"edge {'+' if cap_summary['edge'] >= 0 else ''}{cap_summary['edge']:+.2f}"
         )
         if cap_summary["edge"] > 2:
-            lines.append("  ✅ Dynamic sizing adding value — high-conviction trades outperforming")
+            lines.append("  ✅ Risk-based sizing adding value vs flat $50")
         elif cap_summary["edge"] < -2:
-            lines.append("  ⚠️ Dynamic sizing drag — conviction scoring may need recalibration")
+            lines.append("  ⚠️ Risk-based sizing underperforming flat $50 — self-improve will tighten risk tiers")
         tier_lines = []
         for tier, ts in cap_summary.get("tiers", {}).items():
             if ts["n"] > 0:
@@ -223,11 +223,11 @@ def _write_strategy_notes(diag, oos_result, rr_summary, shadow_summary, cap_summ
     if cap_summary and cap_summary.get("n", 0) >= 3:
         edge = cap_summary["edge"]
         if edge > 2:
-            notes.append({"icon": "✅", "text": f"Dynamic sizing +${edge:.2f} vs fixed $50 — conviction scoring working", "ts": ts})
+            notes.append({"icon": "✅", "text": f"Risk-based sizing +${edge:.2f} vs flat $50 — sizing formula adding value", "ts": ts})
         elif edge < -2:
-            notes.append({"icon": "⚠️", "text": f"Dynamic sizing -${abs(edge):.2f} vs fixed $50 — conviction scoring needs recalibration", "ts": ts})
+            notes.append({"icon": "⚠️", "text": f"Risk-based sizing -${abs(edge):.2f} vs flat $50 — self-improve will tighten risk tiers", "ts": ts})
         else:
-            notes.append({"icon": "📊", "text": f"Dynamic vs fixed $50: edge ${edge:+.2f} across {cap_summary['n']} trades", "ts": ts})
+            notes.append({"icon": "📊", "text": f"Risk-based vs flat $50: edge ${edge:+.2f} across {cap_summary['n']} trades", "ts": ts})
 
     if not notes:
         return
@@ -615,7 +615,7 @@ def _trailing_sl_analysis(all_trades: list[dict]) -> dict | None:
 
 
 def _capital_shadow_analysis(all_trades: list[dict]) -> dict | None:
-    """Compare dynamic conviction sizing vs hypothetical fixed $50/trade."""
+    """Compare actual risk-based sizing vs hypothetical flat $50/trade baseline."""
     closed = [t for t in all_trades
               if t.get("pnl_pct") is not None
               and t.get("close_reason") != "shutdown"

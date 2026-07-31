@@ -1571,9 +1571,9 @@ class TradingLoop:
                 }
                 self._save_position()
 
-                # Shadow log — what fixed $50 would have deployed vs dynamic
+                # Shadow log — what risk-based sizing deployed vs flat $50 baseline
                 try:
-                    _fixed_capital = float(strategy.get("conviction_sizing", {}).get("medium", 50))
+                    _fixed_capital = 50.0
                     _shadow_entry = {
                         "ts":               int(time.time()),
                         "asset":            self.asset,
