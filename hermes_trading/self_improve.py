@@ -44,9 +44,7 @@ PARAM_BOUNDS = {
     "stop_loss_pct":                        (1.0, 3.5),
     "take_profit_pct":                      (2.0, 5.0),
     "trailing_sl.atr_mult":                 (1.5, 3.5),
-    "conviction_risk.medium":               (1.0, 4.0),
-    "conviction_risk.high":                 (2.0, 6.0),
-    "conviction_risk.very_high":            (3.0, 8.0),
+    "flat_position_usdt":                   (25.0, 100.0),
 }
 
 # Step sizes for each parameter
@@ -58,9 +56,7 @@ PARAM_STEPS = {
     "stop_loss_pct":              0.3,
     "take_profit_pct":            0.3,
     "trailing_sl.atr_mult":       0.5,
-    "conviction_risk.medium":     0.5,
-    "conviction_risk.high":       0.5,
-    "conviction_risk.very_high":  0.5,
+    "flat_position_usdt":         5.0,
 }
 
 # Minimum live trades in a regime before we diagnose it
@@ -399,64 +395,33 @@ def diagnose(trades: list[dict], strategy: dict) -> list[dict]:
             "sample_n":     len(trades),
         })
 
-    # ── conviction_risk tier tuning ───────────────────────────────────────
-    # Group trades by conviction tier. If a tier has good WR, raise its risk
-    # budget. If a tier has poor WR, lower it.
-    scored_trades = [t for t in trades if t.get("conviction_score") is not None]
-    if len(scored_trades) >= 10:
-        tier_groups = {"medium": [], "high": [], "very_high": []}
-        for t in scored_trades:
-            s = t.get("conviction_score", 2)
-            if s >= 4:
-                tier_groups["very_high"].append(t)
-            elif s >= 3:
-                tier_groups["high"].append(t)
-            else:
-                tier_groups["medium"].append(t)
-
-        risk_cfg = strategy.get("conviction_risk", {})
-        tier_param_map = {
-            "medium":    ("conviction_risk.medium",    1.0, 4.0, 0.5),
-            "high":      ("conviction_risk.high",      2.0, 6.0, 0.5),
-            "very_high": ("conviction_risk.very_high", 3.0, 8.0, 0.5),
-        }
-        tier_stats = {}
-        for tier, tlist in tier_groups.items():
-            if len(tlist) >= 5:
-                current_risk = float(risk_cfg.get(tier, 2.0))
-                tier_stats[tier] = (_wr(tlist), len(tlist), current_risk)
-
-        if tier_stats:
-            best_tier  = max(tier_stats, key=lambda t: tier_stats[t][0])
-            worst_tier = min(tier_stats, key=lambda t: tier_stats[t][0])
-            best_wr, best_n, best_risk   = tier_stats[best_tier]
-            worst_wr, worst_n, worst_risk = tier_stats[worst_tier]
-
-            param, lo, hi, step = tier_param_map[best_tier]
-            if best_wr > 60 and best_risk < hi:
-                proposed = min(hi, best_risk + step)
-                hypotheses.append({
-                    "param":        param,
-                    "current_val":  best_risk,
-                    "proposed_val": proposed,
-                    "reason":       f"Tier '{best_tier}' WR={best_wr:.0f}% on {best_n} trades — raise risk budget",
-                    "priority":     2,
-                    "regime_wr":    best_wr,
-                    "sample_n":     best_n,
-                })
-
-            param, lo, hi, step = tier_param_map[worst_tier]
-            if worst_wr < 40 and worst_risk > lo and worst_tier != best_tier:
-                proposed = max(lo, worst_risk - step)
-                hypotheses.append({
-                    "param":        param,
-                    "current_val":  worst_risk,
-                    "proposed_val": proposed,
-                    "reason":       f"Tier '{worst_tier}' WR={worst_wr:.0f}% on {worst_n} trades — lower risk budget",
-                    "priority":     2,
-                    "regime_wr":    worst_wr,
-                    "sample_n":     worst_n,
-                })
+    # ── flat position sizing tuning ────────────────────────────────────────
+    # Flat $50 per trade — tune the amount based on overall WR.
+    # If WR > 60% over 20+ trades, step up. If WR < 40%, step down.
+    if len(trades) >= 20:
+        overall_wr = _wr(trades)
+        current_flat = float(strategy.get("flat_position_usdt", 50.0))
+        lo, hi, step = 25.0, 100.0, 5.0
+        if overall_wr > 60 and current_flat < hi:
+            hypotheses.append({
+                "param":        "flat_position_usdt",
+                "current_val":  current_flat,
+                "proposed_val": min(hi, current_flat + step),
+                "reason":       f"Overall WR={overall_wr:.0f}% on {len(trades)} trades — raise flat position",
+                "priority":     2,
+                "regime_wr":    overall_wr,
+                "sample_n":     len(trades),
+            })
+        elif overall_wr < 40 and current_flat > lo:
+            hypotheses.append({
+                "param":        "flat_position_usdt",
+                "current_val":  current_flat,
+                "proposed_val": max(lo, current_flat - step),
+                "reason":       f"Overall WR={overall_wr:.0f}% on {len(trades)} trades — lower flat position",
+                "priority":     2,
+                "regime_wr":    overall_wr,
+                "sample_n":     len(trades),
+            })
 
     # Sort by priority
     hypotheses.sort(key=lambda h: h["priority"])

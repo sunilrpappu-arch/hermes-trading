@@ -69,12 +69,9 @@ position_size_r: 0.05  # safety fallback only — conviction_sizing overrides at
 entry_gates:
   min_conviction: 0   # conviction gate removed — data shows scoring is noise
 
-# Risk-based sizing (A3): deployed = risk_usd / (sl_pct × leverage), capped at $100
-# Every loss ≈ constant 1R in dollars regardless of SL width.
-conviction_risk:
-  medium:    2.0   # score 2 → max $2 risk per trade
-  high:      3.0   # score 3 → max $3 risk per trade
-  very_high: 4.0   # score 4+ → max $4 risk per trade
+# Flat position sizing — disabled risk-based sizing after 525-trade analysis
+# Dynamic allocation amplified losses; flat $50 removes that variable.
+flat_position_usdt: 50.0
 
 # Trailing SL — activates once price reaches 1R profit
 # Phase 1: move SL to breakeven at 1R
@@ -94,4 +91,4 @@ session_breakout:
   min_fg_score:         18
   max_fg_score:         85
 
-version: '29'
+version: '30'

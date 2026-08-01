@@ -2,7 +2,7 @@
 _Last updated: 2026-07-30_
 
 ## Status
-**v29 — live on Railway, clean slate (0 trades as of 2026-07-30)**
+**v30 — live on Railway, flat $50 sizing**
 
 Trades.jsonl archived to `state/trades_pre_v28b.jsonl` (525 trades, -$219.45 total).
 Reflection state reset. Fresh baseline starts now.
@@ -25,6 +25,12 @@ Reflection state reset. Fresh baseline starts now.
 - Fixed stale PARAM_BOUNDS: `conviction_sizing.*` keys replaced with `conviction_risk.*`
 - Added `trailing_sl.atr_mult` as tunable (bounds 1.5–3.5, step 0.5)
 - Added step sizes for new conviction_risk params
+
+### v30 (flat $50 sizing)
+- **Risk-based sizing disabled** — replaced with flat $50 per trade
+- `conviction_risk.*` tiers removed from strategy.yaml and PARAM_BOUNDS
+- Self-improve now tunes `flat_position_usdt` ($25–$100, step $5) based on overall WR
+- Downtime shadow comparison updated to reflect flat sizing
 
 ## Why we were losing (525-trade root cause)
 - 94.5% of trades exited via stop_loss; only 3.6% hit TP

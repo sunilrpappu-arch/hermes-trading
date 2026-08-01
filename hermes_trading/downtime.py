@@ -141,27 +141,14 @@ async def run_downtime(
             elif trail_summary["trailed_pnl"] < trail_summary["normal_pnl"] - 1:
                 lines.append("  ⚠️ Trailing SL stopping out too early — consider loosening trail_pct")
 
-    # 7. Capital shadow comparison (risk-based sizing vs flat $50)
+    # 7. Flat position sizing summary
     cap_summary = _capital_shadow_analysis(all_trades)
     if cap_summary:
-        lines.append("\n💰 <b>Risk-based sizing vs Flat $50</b>")
+        lines.append("\n💰 <b>Flat $50 sizing</b>")
         lines.append(
-            f"  Risk-based: ${cap_summary['dynamic_pnl']:+.2f} total  "
-            f"avg ${cap_summary['avg_dynamic']:.0f}/trade"
+            f"  All trades at flat $50 — total ${cap_summary['fixed_pnl']:+.2f}  "
+            f"avg deployed ${cap_summary['avg_dynamic']:.0f}/trade"
         )
-        lines.append(
-            f"  Flat $50:   ${cap_summary['fixed_pnl']:+.2f} total  "
-            f"edge {'+' if cap_summary['edge'] >= 0 else ''}{cap_summary['edge']:+.2f}"
-        )
-        if cap_summary["edge"] > 2:
-            lines.append("  ✅ Risk-based sizing adding value vs flat $50")
-        elif cap_summary["edge"] < -2:
-            lines.append("  ⚠️ Risk-based sizing underperforming flat $50 — self-improve will tighten risk tiers")
-        tier_lines = []
-        for tier, ts in cap_summary.get("tiers", {}).items():
-            if ts["n"] > 0:
-                tier_lines.append(f"  {tier}: {ts['n']}t WR {ts['wr']:.0f}% PnL ${ts['pnl']:+.2f}")
-        lines.extend(tier_lines)
 
     summary = "\n".join(lines)
 

@@ -574,13 +574,11 @@ _HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="rounded-lg bg-slate-800 p-4">
-        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Sizing · Risk-Based (v29)</p>
+        <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Sizing · Flat $50 (v30)</p>
         <div class="space-y-1">
-          <div><span class="text-white">Formula</span> — deployed = risk_usd ÷ (sl_pct × leverage) · capped at $100</div>
-          <div><span class="text-white">Medium (score 2)</span> — $2 max risk · self-improve tunes within $1–$4</div>
-          <div><span class="text-white">High (score 3)</span> — $3 max risk · self-improve tunes within $2–$6</div>
-          <div><span class="text-white">Very high (score 4-5)</span> — $4 max risk · self-improve tunes within $3–$8</div>
-          <div class="text-slate-500 text-xs mt-1">Every loss ≈ constant 1R in dollars regardless of SL width</div>
+          <div><span class="text-white">Every trade</span> — flat $50 regardless of conviction score</div>
+          <div><span class="text-white">Self-improve</span> — tunes flat_position_usdt within $25–$100 (step $5) based on WR</div>
+          <div class="text-slate-500 text-xs mt-1">Risk-based sizing disabled — 525-trade analysis showed it amplified losses</div>
         </div>
       </div>
 
@@ -618,7 +616,7 @@ _HTML = r"""<!DOCTYPE html>
         <p class="text-slate-400 text-xs font-semibold uppercase mb-2">Self-Improvement Cycle (v29)</p>
         <div class="space-y-1">
           <div><span class="text-white">Every 5 trades</span> — reflection: WR, R:R, avg win/loss, SL method &amp; conviction tier breakdown</div>
-          <div><span class="text-white">Self-improve</span> — <span class="text-green-400">AUTO-APPLY ON</span> · tunes: RSI thresholds, SL/TP %, ATR mult (1.5–3.5), conviction_risk tiers ($)</div>
+          <div><span class="text-white">Self-improve</span> — <span class="text-green-400">AUTO-APPLY ON</span> · tunes: RSI thresholds, SL/TP %, ATR mult (1.5–3.5), flat position size ($25–$100)</div>
           <div><span class="text-white">Backtest parity</span> — fees (0.2% round-trip) + ATR trailing modelled · verdicts now trustworthy</div>
           <div><span class="text-white">After 8h silence</span> — downtime: idle diagnosis, OOS backtest, shadow trade &amp; capital shadow review</div>
           <div><span class="text-white">Green gate</span> — 60 clean v29 trades: net &gt; 0, profit factor ≥ 1.3, avg win / avg loss ≥ 1.6</div>

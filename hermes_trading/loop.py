@@ -606,9 +606,9 @@ class TradingLoop:
                             sl_pct: float = 0.018, leverage: float = 1.5) -> tuple[float, int]:
         """Score conviction 0-5, return (deployed_usdt, score).
 
-        A3 — Risk-based sizing: deployed = risk_usd / (sl_pct × leverage), capped at $100.
-        Every loss ≈ constant 1R in dollars regardless of SL width — wide-stop volatile
-        setups automatically get less capital than tight-stop setups.
+        Flat $50 per trade — risk-based sizing was disabled after 525-trade analysis
+        showed dynamic allocation amplified losses (score 5 avg loss -$3.48 vs score 1 -$1.28).
+        Score is still computed and recorded for analysis; only sizing is flat.
 
         Scoring (intentionally strict — most trades land 2-3):
         • HTF: active signals only (MACD crossover/divergence, BB squeeze).
@@ -634,19 +634,8 @@ class TradingLoop:
         elif direction == "short" and rsi > 80:
             score += 1
 
-        # Risk-based sizing: look up max $ risk for this conviction tier
-        risk_tiers = strategy.get("conviction_risk", {})
-        if score >= 4:
-            risk_usd = float(risk_tiers.get("very_high", 4.0))
-        elif score >= 3:
-            risk_usd = float(risk_tiers.get("high", 3.0))
-        else:
-            risk_usd = float(risk_tiers.get("medium", 2.0))
-
-        # deployed = risk / (sl_pct × leverage); capped at $100 to avoid overexposure
-        effective_sl = max(sl_pct, 0.005)   # floor so we never divide by near-zero
-        deployed = risk_usd / (effective_sl * max(leverage, 1.0))
-        deployed = round(min(deployed, 100.0), 2)
+        # Flat $50 per trade — read from strategy or fall back to 50
+        deployed = float(strategy.get("flat_position_usdt", 50.0))
 
         return deployed, score
 
