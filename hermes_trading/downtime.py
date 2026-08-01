@@ -150,6 +150,31 @@ async def run_downtime(
             f"avg deployed ${cap_summary['avg_dynamic']:.0f}/trade"
         )
 
+    # 8. V30 milestone tracker
+    n = len(all_trades)
+    closed = [t for t in all_trades if t.get("exit_price")]
+    tp_hits = sum(1 for t in closed if t.get("close_reason") == "take_profit")
+    tp_rate = 100 * tp_hits / len(closed) if closed else 0
+    lines.append("\n🏁 <b>V30 milestones</b>")
+    if n < 50:
+        lines.append(f"  [{n}/50] First checkpoint — watch TP hit rate vs 3.6% baseline")
+    else:
+        marker = "✅" if tp_rate > 10 else "⚠️"
+        lines.append(f"  {marker} 50-trade check: TP rate {tp_rate:.1f}% (baseline 3.6%, target >10%)")
+    if n >= 60:
+        net_pnl = sum(t.get("net_pnl_usdt", 0) for t in closed)
+        wins    = [t for t in closed if t.get("net_pnl_usdt", 0) > 0]
+        losses  = [t for t in closed if t.get("net_pnl_usdt", 0) < 0]
+        avg_win  = sum(t["net_pnl_usdt"] for t in wins)  / len(wins)  if wins  else 0
+        avg_loss = abs(sum(t["net_pnl_usdt"] for t in losses) / len(losses)) if losses else 1
+        pf = avg_win * len(wins) / (avg_loss * len(losses)) if losses else 0
+        gate_ok = net_pnl > 0 and pf >= 1.3 and (avg_win / avg_loss) >= 1.6
+        marker = "✅" if gate_ok else "⚠️"
+        lines.append(
+            f"  {marker} Green gate (60t): net ${net_pnl:+.2f} · PF {pf:.2f} · W/L ratio {avg_win/avg_loss:.2f}"
+            + (" — PASSED, consider raising flat_position_usdt" if gate_ok else " — not yet")
+        )
+
     summary = "\n".join(lines)
 
     # Persist full results
