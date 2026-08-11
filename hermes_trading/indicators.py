@@ -1294,6 +1294,17 @@ def dynamic_levels(
         tp_price  = entry_price + sl_dist if is_long else entry_price - sl_dist
         tp_method = "fib_1:1_fallback"
 
+    # Cap TP at max_tp_r × sl_dist — pattern/swing TPs can be unreachably far.
+    # v30 data: median peak was only 30% of TP range; capping at 3R makes TP reachable.
+    max_tp_r = 3.0
+    max_tp_price = (entry_price + sl_dist * max_tp_r) if is_long else (entry_price - sl_dist * max_tp_r)
+    if is_long and tp_price > max_tp_price:
+        tp_price  = max_tp_price
+        tp_method = f"{tp_method}→capped_3R"
+    elif not is_long and tp_price < max_tp_price:
+        tp_price  = max_tp_price
+        tp_method = f"{tp_method}→capped_3R"
+
     tp_dist  = abs(tp_price - entry_price)
     tp_pct   = tp_dist / entry_price
     rr_ratio = tp_dist / sl_dist if sl_dist > 0 else 0.0
