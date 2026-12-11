@@ -80,6 +80,11 @@ PARAM_COOLDOWN_SECS = 24 * 3600
 # Main entry point
 # ---------------------------------------------------------------------------
 
+def _apply_flag() -> bool:
+    """Auto-apply is OFF unless SELF_IMPROVE_APPLY=true is set explicitly."""
+    return os.getenv("SELF_IMPROVE_APPLY", "false").lower() == "true"
+
+
 async def improve(
     all_trades:    list[dict],
     strategy:      dict,
@@ -142,10 +147,11 @@ async def improve(
     summary["hypotheses"][0]["verdict"] = verdict
 
     if verdict["approved"]:
-        # A5: advisory-only mode until backtest parity with live exits is verified.
-        # Backtest now models fees + ATR trailing — auto-apply is safe.
-        # Set SELF_IMPROVE_APPLY=false to disable (e.g. during investigation).
-        _apply_enabled = os.getenv("SELF_IMPROVE_APPLY", "true").lower() == "true"
+        # Advisory-only by default (audit 2026-12, Phase 0): the backtest does not
+        # simulate the live strategy, so its verdicts are not trusted to change
+        # live parameters. Proposals are logged, nothing is written.
+        # Set SELF_IMPROVE_APPLY=true to re-enable auto-apply.
+        _apply_enabled = _apply_flag()
         change_record = {
             "param":        param,
             "old_val":      current_val,
@@ -163,32 +169,37 @@ async def improve(
             _write_strategy(new_strategy)
             summary["changes"].append(change_record)
             _log_change(change_record, approved=True)
+
+            # Register in active features manifest so trades can be tagged
+            feature_name = f"{param}:{proposed_val}"
+            register_feature(
+                name        = feature_name,
+                feature_type = "auto",
+                description = hypothesis["reason"],
+                param       = param,
+                old_val     = current_val,
+                new_val     = proposed_val,
+                baseline_wr = verdict["baseline_wr"],
+                proposed_wr = verdict["proposed_wr"],
+            )
+
+            summary["message"] = (
+                f"✅ Changed {param}: {current_val} → {proposed_val}\n"
+                f"Backtest WR: {verdict['baseline_wr']:.0f}% → {verdict['proposed_wr']:.0f}% "
+                f"(+{verdict['wr_delta']:.0f}pp) over {verdict['bt_trades']} simulated trades"
+            )
         else:
             print(
-                f"[self_improve] ADVISORY (not applied — SELF_IMPROVE_APPLY=false): "
+                f"[self_improve] ADVISORY (not applied — SELF_IMPROVE_APPLY is off): "
                 f"{param} {current_val} → {proposed_val} (+{verdict['wr_delta']:.1f}pp WR)",
                 flush=True,
             )
             _log_change(change_record, approved=False)
-
-        # Register in active features manifest so trades can be tagged
-        feature_name = f"{param}:{proposed_val}"
-        register_feature(
-            name        = feature_name,
-            feature_type = "auto",
-            description = hypothesis["reason"],
-            param       = param,
-            old_val     = current_val,
-            new_val     = proposed_val,
-            baseline_wr = verdict["baseline_wr"],
-            proposed_wr = verdict["proposed_wr"],
-        )
-
-        summary["message"] = (
-            f"✅ Changed {param}: {current_val} → {proposed_val}\n"
-            f"Backtest WR: {verdict['baseline_wr']:.0f}% → {verdict['proposed_wr']:.0f}% "
-            f"(+{verdict['wr_delta']:.0f}pp) over {verdict['bt_trades']} simulated trades"
-        )
+            summary["message"] = (
+                f"📝 Advisory only (NOT applied): {param} {current_val} → {proposed_val}\n"
+                f"Backtest WR: {verdict['baseline_wr']:.0f}% → {verdict['proposed_wr']:.0f}% "
+                f"(+{verdict['wr_delta']:.0f}pp) over {verdict['bt_trades']} simulated trades"
+            )
     else:
         summary["rejected"].append({
             "param":   param,
@@ -634,6 +645,7 @@ async def tune_pair_thresholds(
 
     current_thresholds = _load_pair_thresholds()
     updated = {}
+    apply_enabled = _apply_flag()
 
     for pair in active_pairs:
         pair_trades = by_pair.get(pair, [])
@@ -710,7 +722,11 @@ async def tune_pair_thresholds(
                 best_short_thr = thr
                 improved       = True
 
-        if improved:
+        if improved and not apply_enabled:
+            print(f"[pair_thresh] ADVISORY (not applied — SELF_IMPROVE_APPLY is off): "
+                  f"{pair} long_thr={best_long_thr} short_thr={best_short_thr} "
+                  f"(baseline WR={baseline_wr:.0f}%)", flush=True)
+        elif improved:
             entry = current_thresholds.get(pair, {})
             if tune_long:
                 entry["long_threshold"] = best_long_thr

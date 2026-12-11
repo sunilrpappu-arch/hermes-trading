@@ -49,6 +49,26 @@ def bump_version(current: str) -> str:
 
 def save_strategy(strategy: dict, variable_changed: str, reason: str, mode: str):
     from hermes_trading.version import STRATEGY_VERSION
+    # Advisory-only by default (audit 2026-12, Phase 0): reflection proposals are
+    # recorded but never written to strategy.yaml unless REFLECT_APPLY=true is set.
+    if os.getenv("REFLECT_APPLY", "false").lower() != "true":
+        rev = strategy.get("revision", "00")
+        HYPOTHESES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(HYPOTHESES_FILE, "a") as f:
+            f.write(json.dumps({
+                "timestamp": int(time.time()),
+                "mode": mode,
+                "version": STRATEGY_VERSION,
+                "from_revision": rev,
+                "to_revision": rev,
+                "variable_changed": variable_changed,
+                "reason": reason,
+                "applied": False,
+                "strategy_snapshot": strategy,
+            }) + "\n")
+        print(f"ADVISORY (not applied — REFLECT_APPLY is off): would change {variable_changed}")
+        print(f"Reason: {reason}")
+        return
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     # The DESIGN version is a code constant (single source of truth). Reflection
     # tunes params WITHIN that version, so it bumps a separate `revision` counter
