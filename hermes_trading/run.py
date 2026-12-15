@@ -355,6 +355,7 @@ async def run_all(universe: list[str], total_capital: float, force_pairs: list[s
                 pass
 
         _rescan_task: asyncio.Task | None = None
+        last_fg: dict | None = None   # latest fear/greed dict, handed to loops on the next tick
 
         while True:
             now = asyncio.get_event_loop().time()
@@ -378,6 +379,8 @@ async def run_all(universe: list[str], total_capital: float, force_pairs: list[s
                     market_data = await build_market_data(active_pairs, regime_info)
                     for pair, data in market_data.items():
                         if pair in queues:
+                            if last_fg is not None:
+                                data["fear_greed"] = last_fg
                             try:
                                 queues[pair].put_nowait(data)
                             except asyncio.QueueFull:
@@ -388,6 +391,7 @@ async def run_all(universe: list[str], total_capital: float, force_pairs: list[s
                         heartbeats = _read_heartbeats_dict()
                         btc_vol    = regime_info.get("vol", None)
                         fg_score   = bs.fear_greed_score(heartbeats, btc_vol)
+                        last_fg    = fg_score
 
                         # Build prev_prices for flash crash detection
                         swan = bs.check(
