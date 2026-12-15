@@ -419,6 +419,10 @@ async def run_all(universe: list[str], total_capital: float, force_pairs: list[s
                                 ctrl = {}
                             if not ctrl.get("all_stop"):
                                 ctrl["all_stop"] = True
+                                # Remember that the sentinel (not a person) set the stop,
+                                # so it can be lifted when conditions normalise.
+                                ctrl["all_stop_source"] = "sentinel"
+                                ctrl["all_stop_at"] = datetime.now(timezone.utc).isoformat()
                                 controls_file.write_text(_json.dumps(ctrl, indent=2))
                                 print(f"[sentinel] 🚨 CRITICAL — all_stop set", flush=True)
                                 try:
@@ -429,6 +433,24 @@ async def run_all(universe: list[str], total_capital: float, force_pairs: list[s
                             _bs_alerted = True
                         elif not swan["all_stop"]:
                             _bs_alerted = False   # reset once conditions normalise
+                            # Lift a stop the sentinel itself set. A stop set by hand
+                            # from the dashboard has no "sentinel" source and stays.
+                            controls_file = STATE_DIR / "controls.json"
+                            try:
+                                ctrl = _json.loads(controls_file.read_text()) if controls_file.exists() else {}
+                            except Exception:
+                                ctrl = {}
+                            if ctrl.get("all_stop") and ctrl.get("all_stop_source") == "sentinel":
+                                ctrl["all_stop"] = False
+                                ctrl.pop("all_stop_source", None)
+                                ctrl.pop("all_stop_at", None)
+                                controls_file.write_text(_json.dumps(ctrl, indent=2))
+                                print(f"[sentinel] ✅ conditions normalised — all_stop lifted, entries resume", flush=True)
+                                try:
+                                    from hermes_trading.notify import _send_telegram
+                                    _send_telegram("✅ Hermes: black-swan conditions cleared. Trading resumed.")
+                                except Exception:
+                                    pass
 
                     except Exception as e:
                         print(f"[sentinel] sentiment error: {e}", flush=True)

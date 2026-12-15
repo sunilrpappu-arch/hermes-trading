@@ -378,11 +378,14 @@ async def api_control(request: Request):
 
     if action == "all_stop":
         ctrl["all_stop"] = True
+        ctrl["all_stop_source"] = "manual"   # a manual stop is never auto-lifted
         _write_controls(ctrl)
         return JSONResponse({"ok": True, "all_stop": True})
 
     elif action == "resume":
         ctrl["all_stop"] = False
+        ctrl.pop("all_stop_source", None)
+        ctrl.pop("all_stop_at", None)
         _write_controls(ctrl)
         return JSONResponse({"ok": True, "all_stop": False})
 

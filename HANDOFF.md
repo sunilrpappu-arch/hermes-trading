@@ -1,6 +1,11 @@
 # Hermes Crypto — HANDOFF
 _Last updated: 2026-07-30_
 
+## 2026-12-15 — sentinel stop no longer latches (on branch `claude/sentinel-auto-resume`, not yet on main)
+- Finding: the black-swan sentinel set `all_stop` around 3 Dec (extreme fear) and nothing ever cleared it, so the bot took no paper trades for 12 days. Sunil had not stopped it.
+- Fix (`run.py`, `dashboard.py`): a stop set by the sentinel is tagged `all_stop_source: "sentinel"` in `controls.json` and is lifted automatically when the sentinel stops reporting a critical event. A stop set from the dashboard is tagged `manual` and stays until Resume is pressed.
+- Ops done the same day at Sunil's request: stats reset via `/api/reset-stats` (735 trades archived on the volume as `history/trades_archive_1797316924.jsonl`; hypotheses cleared), then `resume`. Fresh paper baseline starts 15 Dec 2026, still v30.
+
 ## Status
 **v30 — live on Railway, flat $50 sizing**
 
