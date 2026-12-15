@@ -26,3 +26,7 @@ state/hypotheses.jsonl
 !state/strategy.yaml
 !state/goal.yaml
 !state/history/
+
+# research harness data store
+data/
+reports/

@@ -22,3 +22,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["hermes_trading"]
+
+[dependency-groups]
+research = [
+    "pyarrow>=26.0.1",
+    "pytest>=9.2.0",
+]
