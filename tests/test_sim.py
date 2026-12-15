@@ -129,9 +129,17 @@ def test_config_sources_are_explicit_and_differ():
     a, b = load_config("intended"), load_config("live_effective")
     assert a["_source"] == "intended" and b["_source"] == "live_effective"
     assert a["_path"].endswith("state/strategy.yaml")
-    assert b["_path"].endswith("state_defaults/strategy.yaml")
+    assert b["_path"].endswith("fixtures/strategy_v24_live_effective.yaml")
     assert a["take_profit_pct"] == 4.5 and b["take_profit_pct"] == 3.0
     assert "trailing_sl" in a and "trailing_sl" not in b   # the drift the report calls out
+
+
+def test_state_defaults_matches_intended_strategy():
+    # bootstrap_state() overwrites live strategy.yaml from state_defaults/ on every boot,
+    # so the two files must never drift apart again.
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    assert (root / "state_defaults" / "strategy.yaml").read_text() == (root / "state" / "strategy.yaml").read_text()
 
 
 def test_frozen_clock_restores():

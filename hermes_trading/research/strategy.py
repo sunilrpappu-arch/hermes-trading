@@ -31,8 +31,9 @@ REPO = Path(__file__).resolve().parents[2]
 CONFIG_SOURCES = {
     # what the repo intends v30 to be
     "intended": REPO / "state" / "strategy.yaml",
-    # what live actually runs: bootstrap_state() overwrites strategy.yaml from this file
-    "live_effective": REPO / "state_defaults" / "strategy.yaml",
+    # the v24 config live actually ran until the drift fix (bootstrap_state() overwrote
+    # strategy.yaml from state_defaults/ on every boot); archived as a fixture
+    "live_effective": Path(__file__).parent / "fixtures" / "strategy_v24_live_effective.yaml",
 }
 
 

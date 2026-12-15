@@ -3,7 +3,7 @@ Candle (OHLCV) adapter — fetches from Binance public REST API.
 No authentication required. Works for both paper and live mode.
 
 Falls back gracefully: futures endpoint first, then spot, then empty list.
-Results are cached per (symbol, interval) to avoid hammering the API.
+Results are cached per (symbol, interval, limit) to avoid hammering the API.
 """
 import time
 import httpx
@@ -19,7 +19,7 @@ _CACHE_TTL = {
 }
 _DEFAULT_TTL = 10 * 60
 
-# Cache store: (symbol, interval) -> {"ts": float, "candles": list}
+# Cache store: (symbol, interval, limit) -> {"ts": float, "candles": list}
 _cache: dict = {}
 
 BINANCE_FUTURES_BASE = "https://fapi.binance.com"
@@ -40,7 +40,7 @@ async def fetch(asset: str, interval: str = "1h", limit: int = 100) -> list[dict
     Returns list of dicts: {ts, open, high, low, close, volume}
     Most-recent candle last. Returns [] on failure.
     """
-    key = (asset, interval)
+    key = (asset, interval, limit)
     now = time.time()
     cached = _cache.get(key)
     if cached and (now - cached["ts"]) < _ttl(interval):
@@ -83,6 +83,34 @@ async def fetch_all_multi(assets: list[str], intervals: list[str] = ("15m", "1h"
     return out
 
 
+async def fetch_history(asset: str, interval: str, bars: int) -> list[dict]:
+    """
+    Fetch up to `bars` most recent candles, paginating backwards with endTime.
+
+    Unlike fetch(), this is not limited to one request (1000 bars) and is not
+    cached. Used by the backtest. Returns candles sorted ascending by ts,
+    de-duplicated; the last one is the still-forming bar.
+    """
+    sym = _symbol(asset)
+    for base_url in (f"{BINANCE_FUTURES_BASE}/fapi/v1/klines", f"{BINANCE_SPOT_BASE}/api/v3/klines"):
+        by_ts: dict[int, dict] = {}
+        end_time = None
+        while len(by_ts) < bars:
+            want = min(1000, bars - len(by_ts))
+            page = await _get_klines(base_url, sym, interval, want, end_time=end_time)
+            new = [c for c in page if c["ts"] not in by_ts]
+            if not new:
+                break
+            for c in new:
+                by_ts[c["ts"]] = c
+            end_time = min(by_ts) - 1
+            if len(page) < want:
+                break
+        if by_ts:
+            return [by_ts[t] for t in sorted(by_ts)][-bars:]
+    return []
+
+
 async def _fetch_futures(symbol: str, interval: str, limit: int) -> list[dict]:
     url = f"{BINANCE_FUTURES_BASE}/fapi/v1/klines"
     return await _get_klines(url, symbol, interval, limit)
@@ -93,10 +121,14 @@ async def _fetch_spot(symbol: str, interval: str, limit: int) -> list[dict]:
     return await _get_klines(url, symbol, interval, limit)
 
 
-async def _get_klines(url: str, symbol: str, interval: str, limit: int) -> list[dict]:
+async def _get_klines(url: str, symbol: str, interval: str, limit: int,
+                      end_time: Optional[int] = None) -> list[dict]:
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.get(url, params={"symbol": symbol, "interval": interval, "limit": limit})
+            params = {"symbol": symbol, "interval": interval, "limit": limit}
+            if end_time is not None:
+                params["endTime"] = end_time
+            r = await client.get(url, params=params)
             r.raise_for_status()
             raw = r.json()
         return [_parse(k) for k in raw]

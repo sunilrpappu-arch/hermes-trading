@@ -32,7 +32,6 @@ from pathlib import Path
 
 from hermes_trading import indicators as ind
 from hermes_trading.loop import COMMISSION_PCT, SLIPPAGE_PCT
-from hermes_trading.research.data import load_funding, load_klines
 from hermes_trading.research.strategy import Position, V30Strategy, load_config
 
 MS_15M = 900_000
@@ -54,6 +53,7 @@ def to_ms(value) -> int | None:
 
 
 def _records(symbol: str, tf: str, data_dir: str) -> list[dict]:
+    from hermes_trading.research.data import load_klines  # lazy: pyarrow is research-only
     df = load_klines(symbol, tf, data_dir)
     out = []
     for ts, o, h, l, c, v in zip(
@@ -123,19 +123,31 @@ def simulate_symbol(symbol: str, config_source: str = "intended", data_dir: str 
                     commission: float = COMMISSION_PCT) -> dict:
     start_ms, end_ms = to_ms(start), to_ms(end)
     cfg = load_config(config_source)
-    strat = V30Strategy(cfg)
 
     d15 = _records(symbol, "15m", data_dir)
     dh = {tf: _records(symbol, tf, data_dir) for tf in MS_TF}
     if end_ms is not None:  # truncation: nothing at or after `end` is visible
         d15 = [b for b in d15 if b["ts"] + MS_15M <= end_ms]
         dh = {tf: [b for b in bars if b["ts"] + MS_TF[tf] <= end_ms] for tf, bars in dh.items()}
-    ts15 = [b["ts"] for b in d15]
-    tsh = {tf: [b["ts"] for b in bars] for tf, bars in dh.items()}
-
+    from hermes_trading.research.data import load_funding  # lazy: pyarrow is research-only
     fdf = load_funding(symbol, data_dir)
     f_ts = [int(round(int(t) / 60_000)) * 60_000 for t in fdf["ts"].tolist()]
     f_rate = [float(r) for r in fdf["rate"].tolist()]
+    return simulate_bars(symbol, cfg, d15, dh, f_ts, f_rate, start_ms=start_ms,
+                         slippage=slippage, commission=commission, config_label=config_source)
+
+
+def simulate_bars(symbol: str, cfg: dict, d15: list[dict], dh: dict, f_ts: list, f_rate: list,
+                  start_ms=None, slippage: float = SLIPPAGE_PCT,
+                  commission: float = COMMISSION_PCT, config_label=None) -> dict:
+    """Pure simulation over in-memory bars (no parquet/pyarrow).
+
+    Shared by the research harness and the live `hermes_trading.backtest`, so both
+    simulate the same strategy code. `dh` maps "1h"/"4h" to closed bars.
+    """
+    strat = V30Strategy(cfg)
+    ts15 = [b["ts"] for b in d15]
+    tsh = {tf: [b["ts"] for b in bars] for tf, bars in dh.items()}
 
     lev = cfg.get("leverage", {})
     leverage = min(float(lev.get("normal", 1.5)), float(lev.get("max", 3.0)))
@@ -145,7 +157,7 @@ def simulate_symbol(symbol: str, config_source: str = "intended", data_dir: str 
 
     trades: list[dict] = []
     stats = {"bars": len(d15), "evals": 0, "errors": 0, "first_error": "", "skip_gap": 0,
-             "notional": notional, "leverage": leverage, "config": cfg.get("_source", config_source)}
+             "notional": notional, "leverage": leverage, "config": cfg.get("_source", config_label)}
     pos: Position | None = None
     pending = None
     pending_ts = 0
@@ -259,6 +271,7 @@ def full_history_symbols(data_dir: str = "data", start="2025-01-01", end="2026-1
     s, e = to_ms(start), to_ms(end)
     expected = (e - s) // MS_15M
     out = []
+    from hermes_trading.research.data import load_klines  # lazy: pyarrow is research-only
     for p in sorted((Path(data_dir) / "klines" / "15m").glob("*.parquet")):
         ts = load_klines(p.stem, "15m", data_dir)["ts"].tolist()
         if not ts or ts[0] > s + 86_400_000 or ts[-1] < e - 86_400_000:

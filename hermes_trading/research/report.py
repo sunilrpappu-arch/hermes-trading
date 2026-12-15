@@ -132,7 +132,8 @@ def main(argv=None) -> int:
         "- Costs: 0.10% commission per side, 0.05% slippage per side, historical funding. "
         "Same-bar SL and TP resolves SL first.",
         "- `intended` = `state/strategy.yaml` (v30 as designed). `live_effective` = "
-        "`state_defaults/strategy.yaml`, which is what the deployed bot actually loads on every boot.",
+        "the archived v24 config (`research/fixtures/strategy_v24_live_effective.yaml`) that the "
+        "deployed bot actually loaded on every boot until the config-drift fix.",
         "- R = PnL divided by the initial stop distance of that trade. Net R includes fees, "
         "slippage and funding; gross R includes slippage only.",
         "", "Not modelled:", "", *[f"- {x}" for x in NOT_MODELLED], "",
